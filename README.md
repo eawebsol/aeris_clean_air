@@ -84,4 +84,32 @@ DATAGOV_API_KEY = "your_datagov_key"
 
 - **Dependency Inversion (SOLID):** Domain logic in `src/domain/` has zero direct dependencies on concrete SDKs. All AI and telemetry interactions are abstracted through ports (`AirQualityPort`, `LLMPort`) implemented in `src/adapters/`.
 - **NIST AI Risk Management Framework:** Fortified with deterministic guardrails in `src/guardrails/guardrails.py` that intercept prompt injections and route clinical emergencies (e.g., pediatric wheezing, turning blue) to national emergency helplines (`112 / 102`).
-- **Hack2skill Repository Size Rule:** Entire repository (including all 12 custom city landmark illustrations, source code, tests, and evaluation suite) is **2.30 MB** (77% below the strict **10.0 MB** limit).
+- **Hack2skill Repository Size Rule:** Entire repository (including all 12 custom city landmark illustrations, source code, tests, and evaluation suite) is **3.64 MB** (63% below the strict **10.0 MB** limit).
+- **Single Branch Invariant:** Maintained strictly within the primary `main` branch.
+
+---
+
+## 📋 Explicit Assumptions & Modeling Baselines
+
+In compliance with Hack2skill submission guidelines, all assumptions across physical, transit, and economic calculations are documented below:
+
+1. **Urban Commute & Transit Assumptions:**
+   - Standard urban round-trip distance baseline is set to **24.0 km** (12 km each way) representing a typical NCR/metro cross-city commute.
+   - Paved road dust resuspension baseline: **0.18 g PM2.5/km** per passenger car under urban driving speeds (IIT Kanpur Source Apportionment Study).
+   - Bicycle minute-ventilation multiplier: **+380% (3.8x)** increased respiratory ventilation rate due to physical exertion directly in traffic exhaust breathing zones compared to enclosed transit.
+   - Electric Vehicles (EV) eliminate 100% of street-level tailpipe exhaust at human breathing height along arterial corridors.
+
+2. **Indoor Air Quality (IAQ) & Single-Zone Mass-Balance Assumptions:**
+   - Target residential room volume: Standard master bedroom / living room modeled at **300 sq ft with 9 ft ceiling** (~2,700 cu ft / ~76.5 m³).
+   - Natural unsealed infiltration rate: **0.5 Air Changes per Hour (ACH)**.
+   - Corsi-Rosenthal Box target clean air rate: Designed for **4.5 to 5.0 ACH** clean air delivery using 4× MERV-13 pleated filters + 20-inch box fan (~220–250 CFM effective clean air delivery).
+   - Infiltration reduction via silicone door sweep / weatherstripping: Assumed **35% reduction** in outdoor PM2.5 ingress.
+
+3. **Meteorological Inversion Assumptions:**
+   - Nocturnal boundary layer compression: Under clear winter skies with ground radiative cooling and calm surface winds (<3 km/h), the atmospheric mixing layer collapses from **1,200m–1,400m (afternoon)** down to **100m–150m (00:00–08:00)**, concentrating surface emissions by a factor of 8x to 10x.
+   - Safe diurnal outdoor window: Defined between **12:00 PM and 4:30 PM**, coinciding with peak solar radiation, surface convection, and maximum planetary boundary layer height.
+
+4. **Economic & Health Impact Assumptions:**
+   - Avoided healthcare outpatient cost: **₹1,850 per avoided acute respiratory event** (World Bank / AIIMS South Asia burden of disease economic study).
+   - Municipal smog expenditure: **₹4,200 per avoided kg of PM2.5** in avoided municipal emergency water-misting, anti-smog gun deployment, and mechanical sweeping (CAQM GRAP guidelines).
+   - Upcycled soot tiles: Sequesters **42.5g PM2.5/sqft** of captured industrial carbon soot and prevents **38.0g PM2.5/sqft** of traditional clay brick kiln emissions (Carbon Craft Design technical baseline).
