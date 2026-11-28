@@ -27,6 +27,10 @@ tmp/
 *.tmp
 *.docx
 *.doc
+*.mp4
+*.mov
+*.avi
+*.webm
 
 # Streamlit secrets (Do not commit to public GitHub!)
 .streamlit/secrets.toml

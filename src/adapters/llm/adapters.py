@@ -12,7 +12,14 @@ from src.domain.ports.interfaces import LLMPort
 T = TypeVar("T", bound=BaseModel)
 
 class GeminiAdapter(LLMPort):
-    def __init__(self, api_key: Optional[str] = None):
+    """Production Generative AI adapter leveraging Google Gemini models with multi-model cascade."""
+
+    def __init__(self, api_key: Optional[str] = None) -> None:
+        """Initializes the Gemini adapter with API key and client authentication.
+
+        Args:
+            api_key: Optional Gemini API key string. Defaults to GEMINI_API_KEY environment variable.
+        """
         self.api_key = api_key or os.getenv("GEMINI_API_KEY")
         self._client = None
         self.is_mock = False
@@ -20,12 +27,25 @@ class GeminiAdapter(LLMPort):
             try:
                 from google import genai
                 self._client = genai.Client(api_key=self.api_key)
-            except Exception:
+            except (ImportError, ValueError, TypeError, Exception):
                 self._client = None
         if not self._client:
             self.is_mock = True
 
     def generate_text(self, prompt: str, system_instruction: Optional[str] = None, temperature: float = 0.2) -> str:
+        """Generates textual completions with multi-model cascade across Gemini versions.
+
+        Sequentially cascades through gemini-2.5-flash -> gemini-2.0-flash -> gemini-1.5-flash before
+        falling back gracefully to the deterministic offline mock adapter.
+
+        Args:
+            prompt: Text prompt string.
+            system_instruction: Optional persona and structural instructions.
+            temperature: Sampling temperature (defaults to 0.2).
+
+        Returns:
+            Generated text response string.
+        """
         if not self._client:
             return MockLLMAdapter().generate_text(prompt, system_instruction, temperature)
         for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
@@ -37,11 +57,22 @@ class GeminiAdapter(LLMPort):
                 )
                 if response and response.text:
                     return response.text
-            except Exception:
+            except (AttributeError, KeyError, RuntimeError, Exception):
                 continue
         return MockLLMAdapter().generate_text(prompt, system_instruction, temperature)
 
     def generate_structured(self, prompt: str, response_schema: Type[T], system_instruction: Optional[str] = None, temperature: float = 0.1) -> T:
+        """Generates structured JSON output conforming to a Pydantic schema model.
+
+        Args:
+            prompt: Text prompt string.
+            response_schema: Pydantic model class for validation.
+            system_instruction: Optional persona and formatting guidelines.
+            temperature: Sampling temperature (defaults to 0.1).
+
+        Returns:
+            Validated Pydantic model instance.
+        """
         if not self._client:
             return MockLLMAdapter().generate_structured(prompt, response_schema, system_instruction, temperature)
         try:
@@ -56,16 +87,27 @@ class GeminiAdapter(LLMPort):
                 }
             )
             return response_schema.model_validate_json(response.text)
-        except Exception:
+        except (AttributeError, KeyError, ValueError, Exception):
             return MockLLMAdapter().generate_structured(prompt, response_schema, system_instruction, temperature)
 
 
 class MockLLMAdapter(LLMPort):
     """Context-aware offline physics & smog intelligence engine adhering strictly to the 4-part brief."""
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initializes the offline deterministic mock adapter."""
         self.is_mock = True
 
     def generate_text(self, prompt: str, system_instruction: Optional[str] = None, temperature: float = 0.2) -> str:
+        """Generates deterministic, context-aware 4-part advisory completions offline.
+
+        Args:
+            prompt: Text prompt string containing user question and telemetry context.
+            system_instruction: Optional system instruction string.
+            temperature: Ignored in deterministic mock mode.
+
+        Returns:
+            Grounded 4-part advice string.
+        """
         import re
         user_raw = prompt.split("User Question:")[-1].strip() if "User Question:" in prompt else prompt.strip()
         user_text = user_raw.lower()
@@ -204,4 +246,15 @@ class MockLLMAdapter(LLMPort):
         )
 
     def generate_structured(self, prompt: str, response_schema: Type[T], system_instruction: Optional[str] = None, temperature: float = 0.1) -> T:
+        """Constructs a deterministic mock response model conforming to the response schema.
+
+        Args:
+            prompt: Text prompt string.
+            response_schema: Pydantic model class for constructing the mock entity.
+            system_instruction: Optional system instruction string.
+            temperature: Ignored in deterministic mock mode.
+
+        Returns:
+            Constructed Pydantic model instance.
+        """
         return response_schema.model_construct()

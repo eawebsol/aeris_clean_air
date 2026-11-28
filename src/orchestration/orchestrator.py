@@ -13,7 +13,15 @@ from src.domain.ports.interfaces import LLMPort, AirQualityPort
 from src.guardrails.guardrails import InputGuardrail, OutputGuardrail
 
 class SmogAssistantOrchestrator:
-    def __init__(self, llm_adapter: LLMPort, telemetry_adapter: AirQualityPort):
+    """Master workflow orchestrator managing the full lifecycle of an air quality inquiry."""
+
+    def __init__(self, llm_adapter: LLMPort, telemetry_adapter: AirQualityPort) -> None:
+        """Initializes the orchestrator with decoupled LLM and telemetry providers.
+
+        Args:
+            llm_adapter: Abstract port implementation for generative AI inference.
+            telemetry_adapter: Abstract port implementation for meteorological and AQI feeds.
+        """
         self.llm = llm_adapter
         self.telemetry = telemetry_adapter
 
@@ -22,7 +30,17 @@ class SmogAssistantOrchestrator:
         user_query: str,
         city: str = "Delhi-NCR",
         intake_context: Optional[Dict[str, Any]] = None
-    ) -> dict:
+    ) -> Dict[str, Any]:
+        """Orchestrates safety inspection, telemetry retrieval, context fusion, and generative advice synthesis.
+
+        Args:
+            user_query: User inquiry string.
+            city: Target metropolitan area name (defaults to 'Delhi-NCR').
+            intake_context: Household profile dict containing vulnerabilities, commute mode, fuel, and purifier ownership.
+
+        Returns:
+            Dict containing synthesized response, AQI telemetry, nocturnal forecast, emergency flags, and fallback status.
+        """
         # Step 1: Input Guardrail (Emergency & injection defense)
         is_safe, sanitized_query, emergency_msg = InputGuardrail.inspect(user_query)
         if emergency_msg:

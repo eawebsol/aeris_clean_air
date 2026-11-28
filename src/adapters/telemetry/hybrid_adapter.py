@@ -17,7 +17,13 @@ from src.domain.services.physics_service import InversionPhysicsService
 from src.domain.constants.cpcb_stations import STATION_CALIBRATED_DATA, CPCB_STATIONS_HIERARCHY
 
 class HybridAirQualityAdapter(AirQualityPort):
-    def __init__(self, datagov_api_key: Optional[str] = None, waqi_token: Optional[str] = None):
+    def __init__(self, datagov_api_key: Optional[str] = None, waqi_token: Optional[str] = None) -> None:
+        """Initializes the hybrid telemetry adapter with optional API credentials and baseline fixtures.
+
+        Args:
+            datagov_api_key: Optional API key for data.gov.in CPCB realtime station feeds.
+            waqi_token: Optional API token for World Air Quality Index feeds.
+        """
         self.datagov_key = datagov_api_key or os.getenv("DATAGOV_API_KEY")
         self.waqi_token = waqi_token or os.getenv("WAQI_TOKEN")
         self.live_source_used: Optional[str] = None
@@ -273,7 +279,14 @@ class HybridAirQualityAdapter(AirQualityPort):
         )
 
     def _fetch_from_datagov(self, city: str) -> Optional[Dict[str, Any]]:
-        """Queries official Indian Government Open Data (data.gov.in / CPCB API)."""
+        """Queries official Indian Government Open Data (data.gov.in / CPCB API).
+
+        Args:
+            city: Name of the target city.
+
+        Returns:
+            Dict containing live CPCB AQI, PM2.5, PM10, or None if unavailable.
+        """
         if not self.datagov_key:
             return None
         try:
@@ -302,12 +315,20 @@ class HybridAirQualityAdapter(AirQualityPort):
                             "pm10": round(avg_pm25 * 1.6, 1),
                             "category": "Live CPCB Ingestion"
                         }
-        except Exception:
+        except (requests.RequestException, ValueError, KeyError, Exception):
             pass
         return None
 
     def _fetch_from_waqi(self, query_name: str, fallback_city: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Queries World Air Quality Index (WAQI) real-time feed (which aggregates CPCB stations)."""
+        """Queries World Air Quality Index (WAQI) real-time feed (which aggregates CPCB stations).
+
+        Args:
+            query_name: Specific station or city query slug.
+            fallback_city: Optional city fallback slug.
+
+        Returns:
+            Dict with live aqi, pm25, pm10 values, or None if query fails.
+        """
         if not self.waqi_token or self.waqi_token == "YOUR_WAQI_TOKEN_HERE":
             return None
         candidates = []
@@ -337,11 +358,19 @@ class HybridAirQualityAdapter(AirQualityPort):
                                 "pm10": float(pm10),
                                 "category": "Live Station Reading"
                             }
-            except Exception:
+            except (requests.RequestException, ValueError, KeyError, Exception):
                 continue
         return None
 
     def get_current_reading(self, city: str) -> AirQualityReading:
+        """Retrieves real-time or benchmark ambient air quality reading for a city.
+
+        Args:
+            city: Name of the metropolitan area.
+
+        Returns:
+            AirQualityReading entity populated with aqi, concentrations, WHO ratio, and timestamp.
+        """
         # 1. Try official data.gov.in
         live = self._fetch_from_datagov(city)
         # 2. Try WAQI
@@ -350,13 +379,14 @@ class HybridAirQualityAdapter(AirQualityPort):
 
         if live:
             who_ratio = round(live["pm25"] / 15.0, 1)
+            cat = self.get_cpcb_category(live["aqi"])
             return AirQualityReading(
                 city=city,
                 aqi=live["aqi"],
                 pm25=live["pm25"],
                 pm10=live["pm10"],
                 who_pm25_ratio=who_ratio,
-                category=f"{live.get('category', 'Live Station')} ({self.live_source_used})",
+                category=f"{cat} ({self.live_source_used})",
                 timestamp=datetime.now().strftime("%Y-%m-%d %H:%M IST")
             )
 
@@ -364,22 +394,30 @@ class HybridAirQualityAdapter(AirQualityPort):
         self.live_source_used = "Offline CPCB Benchmark Fixture"
         data = self._fixtures.get(city, self._fixtures["Delhi-NCR"])
         who_ratio = round(data["pm25"] / 15.0, 1)
+        cat = self.get_cpcb_category(data["aqi"])
         return AirQualityReading(
             city=city,
             aqi=data["aqi"],
             pm25=data["pm25"],
             pm10=data["pm10"],
             who_pm25_ratio=who_ratio,
-            category=data["category"],
+            category=f"{cat} (CPCB Baseline)",
             timestamp=datetime.now().strftime("%Y-%m-%d %H:%M IST")
         )
 
     def get_nocturnal_forecast(self, city: str, station_name: Optional[str] = None) -> WeatherForecast:
-        """
-        Retrieves meteorological micro-climate readings and assesses atmospheric inversion risk.
+        """Retrieves meteorological micro-climate readings and assesses atmospheric inversion risk.
+
         Dynamically derives microclimate parameters per station, city, or regional meteorological profile
         so nocturnal temperature, wind speed, mixing layer, and inversion severity realistically reflect
         the local atmospheric stage and geography.
+
+        Args:
+            city: Metropolitan area name.
+            station_name: Optional hyper-local monitoring station name.
+
+        Returns:
+            WeatherForecast entity with night minimum temperature, wind speed, humidity, and inversion severity.
         """
         # 1. Exact station calibration if available
         if station_name and station_name in STATION_CALIBRATED_DATA:

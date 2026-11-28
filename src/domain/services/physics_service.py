@@ -7,6 +7,7 @@ Includes:
 - Brick kiln particulate prevention vs. upcycled soot tiles
 """
 
+from typing import Dict, Any, List
 from src.domain.models.schemas import (
     IAQPlan,
     DirectImpactLedger,
@@ -24,11 +25,17 @@ class InversionPhysicsService:
     """Calculates radiation inversion strength, boundary layer collapse, and physiological exposure equivalents."""
 
     @staticmethod
-    def calculate_cigarette_equivalence(pm25_ugm3: float) -> dict:
-        """
-        Calculates daily inhaled particulate equivalence using the Berkeley Earth model.
+    def calculate_cigarette_equivalence(pm25_ugm3: float) -> Dict[str, Any]:
+        """Calculates daily inhaled particulate equivalence using the Berkeley Earth model.
+
         Rule: 22 ug/m3 of PM2.5 exposure for 24 hours is approximately equivalent to smoking 1 cigarette.
         An N95 certified respirator filters >= 95% of airborne particulate matter.
+
+        Args:
+            pm25_ugm3: Ambient or indoor PM2.5 concentration in micrograms per cubic meter.
+
+        Returns:
+            Dict containing unmasked cigarettes, N95-protected cigarettes, reduction factor, and scientific source.
         """
         unmasked_cigs = round(pm25_ugm3 / 22.0, 1)
         n95_cigs = round(unmasked_cigs * 0.05, 1)
@@ -40,7 +47,17 @@ class InversionPhysicsService:
         }
 
     @staticmethod
-    def assess_inversion_risk(night_temp_c: float, wind_kmh: float, humidity_pct: float) -> dict:
+    def assess_inversion_risk(night_temp_c: float, wind_kmh: float, humidity_pct: float) -> Dict[str, Any]:
+        """Assesses nocturnal radiation inversion risk and atmospheric boundary layer collapse.
+
+        Args:
+            night_temp_c: Overnight minimum temperature in Celsius.
+            wind_kmh: Surface wind speed in kilometers per hour.
+            humidity_pct: Near-surface relative humidity percentage.
+
+        Returns:
+            Dict containing inversion boolean, estimated mixing height in meters, severity, plain language summary, and recommended action.
+        """
         is_inversion = (night_temp_c <= 12.0) and (wind_kmh <= 6.0)
         
         if is_inversion:
@@ -68,6 +85,15 @@ class IAQService:
 
     @staticmethod
     def calculate_diy_purifier(room_sqft: int, ceiling_height_ft: float = 9.0) -> IAQPlan:
+        """Calculates Corsi-Rosenthal DIY box filter specifications, CADR, and bill of materials.
+
+        Args:
+            room_sqft: Floor area of the target room in square feet.
+            ceiling_height_ft: Ceiling height in feet (defaults to 9.0 ft).
+
+        Returns:
+            IAQPlan entity with required CADR, estimated INR cost, commercial HEPA savings, and assembly steps.
+        """
         volume_cu_ft = room_sqft * ceiling_height_ft
         required_cadr = int((volume_cu_ft * 4.5) / 60)
         
@@ -102,7 +128,16 @@ class ImpactCalculatorService:
     """Quantifies direct personal and community impact linked to rush-hour traffic and material prevention."""
 
     @staticmethod
-    def calculate_wfh_impact(commute_km_roundtrip: float = 24.0, commute_mode: str = "petrol_car") -> dict:
+    def calculate_wfh_impact(commute_km_roundtrip: float = 24.0, commute_mode: str = "petrol_car") -> Dict[str, Any]:
+        """Calculates environmental and economic emissions avoided by shifting to Work-From-Home.
+
+        Args:
+            commute_km_roundtrip: Total roundtrip commute distance in kilometers.
+            commute_mode: Vehicle category key (e.g. 'petrol_car', 'diesel_car', 'two_wheeler').
+
+        Returns:
+            Dict containing averted PM2.5 grams, CO2 kg, healthcare savings, and municipal taxpayer savings.
+        """
         mode_key_pm25 = f"{commute_mode}_pm25_per_km" if f"{commute_mode}_pm25_per_km" in EMISSION_FACTORS else "petrol_car_pm25_per_km"
         mode_key_co2 = f"{commute_mode}_co2_per_km" if f"{commute_mode}_co2_per_km" in EMISSION_FACTORS else "petrol_car_co2_per_km"
 
@@ -135,7 +170,15 @@ class ImpactCalculatorService:
         }
 
     @staticmethod
-    def compare_commute_modes(km: float = 15.0) -> list[CommuteComparison]:
+    def compare_commute_modes(km: float = 15.0) -> List[CommuteComparison]:
+        """Compares exposure scores, travel times, and emissions across 6 urban transit modes.
+
+        Args:
+            km: One-way trip distance in kilometers.
+
+        Returns:
+            List of CommuteComparison entities detailing exposure and emissions.
+        """
         diesel_pm25 = (EMISSION_FACTORS["diesel_car_pm25_per_km"].value + EMISSION_FACTORS["road_dust_resuspension_pm25_per_km"].value) * km
         diesel_co2 = EMISSION_FACTORS["diesel_car_co2_per_km"].value * km
 
@@ -194,10 +237,16 @@ class ImpactCalculatorService:
         ]
 
     @staticmethod
-    def simulate_room_mass_balance(outdoor_pm25: float = 285.0) -> list[dict]:
-        """
-        Simulates indoor PM2.5 concentrations across 4 physical room configurations.
+    def simulate_room_mass_balance(outdoor_pm25: float = 285.0) -> List[Dict[str, Any]]:
+        """Simulates indoor PM2.5 concentrations across 4 physical room configurations.
+
         Uses single-zone mass balance model with envelope infiltration rate (ACH) and CADR deposition.
+
+        Args:
+            outdoor_pm25: Ambient outdoor PM2.5 concentration in micrograms per cubic meter.
+
+        Returns:
+            List of dicts representing room configurations, indoor PM2.5 concentrations, and reduction percentages.
         """
         # Baseline infiltration without filtration: ~0.65 of outdoor ambient
         unsealed = round(outdoor_pm25 * 0.65, 1)
@@ -214,9 +263,15 @@ class ImpactCalculatorService:
         ]
 
     @staticmethod
-    def calculate_community_multiplier(single_impact: dict, multiplier_scale: int = 100) -> dict:
-        """
-        Calculates collective neighborhood, RWA, or society-level impact scaling.
+    def calculate_community_multiplier(single_impact: Dict[str, Any], multiplier_scale: int = 100) -> Dict[str, Any]:
+        """Calculates collective neighborhood, RWA, or society-level impact scaling.
+
+        Args:
+            single_impact: Dict containing baseline single-household impact metrics.
+            multiplier_scale: Number of participating households (defaults to 100).
+
+        Returns:
+            Dict containing aggregated averted PM2.5 (kg), CO2 (tons), healthcare savings (Lakhs INR), and municipal savings.
         """
         tot_pm25_kg = round((single_impact["pm25_averted_grams"] * multiplier_scale) / 1000.0, 2)
         tot_co2_tons = round((single_impact["co2_averted_kg"] * multiplier_scale) / 1000.0, 2)

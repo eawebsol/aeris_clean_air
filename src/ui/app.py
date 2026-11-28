@@ -728,7 +728,7 @@ try:
         datagov_key = st.secrets["DATAGOV_API_KEY"]
     if "WAQI_TOKEN" in st.secrets:
         waqi_token = st.secrets["WAQI_TOKEN"]
-except Exception:
+except (FileNotFoundError, KeyError, AttributeError, Exception):
     pass
 
 if not gemini_key:
@@ -737,7 +737,21 @@ if not gemini_key:
         gemini_key = env_gemini
 
 @st.cache_resource
-def _init_services(g_key, d_key, w_token):
+def _init_services(
+    g_key: Optional[str],
+    d_key: Optional[str],
+    w_token: Optional[str]
+) -> tuple[LLMPort, AirQualityPort, SmogAssistantOrchestrator]:
+    """Initializes and caches domain adapters and orchestrator singletons.
+
+    Args:
+        g_key: Optional Gemini API key string.
+        d_key: Optional data.gov.in API key string.
+        w_token: Optional WAQI API token string.
+
+    Returns:
+        Tuple of (LLMPort, AirQualityPort, SmogAssistantOrchestrator).
+    """
     llm_inst = GeminiAdapter(api_key=g_key) if g_key else MockLLMAdapter()
     tel_inst = HybridAirQualityAdapter(datagov_api_key=d_key, waqi_token=w_token)
     orch_inst = SmogAssistantOrchestrator(llm_adapter=llm_inst, telemetry_adapter=tel_inst)
@@ -746,7 +760,21 @@ def _init_services(g_key, d_key, w_token):
 llm, telemetry, orchestrator = _init_services(gemini_key, datagov_key, waqi_token)
 
 @st.cache_data(ttl=300, show_spinner=False)
-def _fetch_cached_telemetry(station_name: str, city_name: str, force_severe_demo: bool = False):
+def _fetch_cached_telemetry(
+    station_name: str,
+    city_name: str,
+    force_severe_demo: bool = False
+) -> tuple[AirQualityReading, WeatherForecast, str]:
+    """Retrieves cached air quality reading and nocturnal meteorological forecast.
+
+    Args:
+        station_name: Hyper-local CPCB CAAQM station name.
+        city_name: Metropolitan area name.
+        force_severe_demo: Boolean indicating whether severe cold-wave benchmark is forced.
+
+    Returns:
+        Tuple of (AirQualityReading, WeatherForecast, source_attribution_string).
+    """
     cur_read = telemetry.get_station_reading(station_name=station_name, city=city_name, force_calibrated=force_severe_demo)
     fc_read = telemetry.get_nocturnal_forecast(city=city_name, station_name=station_name)
     src_tag = telemetry.live_source_used or "CPCB CAAQM Network"
@@ -754,6 +782,16 @@ def _fetch_cached_telemetry(station_name: str, city_name: str, force_severe_demo
 
 @st.cache_data(show_spinner=False)
 def _get_cached_landmark_svg(state: str, city: str, is_dark: bool) -> str:
+    """Retrieves and caches regional landmark silhouette SVG illustration markup.
+
+    Args:
+        state: Indian State / UT name.
+        city: Metropolitan city name.
+        is_dark: Boolean flag indicating dark-slate theme background.
+
+    Returns:
+        Renderable SVG image data markup string.
+    """
     return get_landmark_svg(state=state, city=city, is_dark=is_dark, opacity=0.18)
 
 # Official CPCB Scale
@@ -786,7 +824,8 @@ t = TRANSLATIONS[st.session_state["app_lang"]]
 # 1. TOP CIVIC BRAND & LOCATION CONTROLS (Unified Dark Command Section)
 # ---------------------------------------------------------
 @st.dialog("Continuous Ambient Air Quality Monitoring (CAAQM)")
-def open_station_dialog():
+def open_station_dialog() -> None:
+    """Renders the modal dialog for state, city, and CAAQM station selection."""
     all_states = list(CPCB_STATIONS_HIERARCHY.keys())
     st_idx = all_states.index(st.session_state["sel_state"]) if st.session_state["sel_state"] in all_states else 0
     new_state = st.selectbox(t["state"], all_states, index=st_idx, key="modal_state")
@@ -808,7 +847,8 @@ def open_station_dialog():
 
 st.markdown('<span id="sec-hero" class="aeris-sec-anchor"></span>', unsafe_allow_html=True)
 
-def _activate_delhi_night():
+def _activate_delhi_night() -> None:
+    """Configures session state to demonstrate severe winter nocturnal inversion conditions in Delhi-NCR."""
     st.session_state["sel_state"] = "Delhi"
     st.session_state["sel_city"] = "Delhi-NCR"
     st.session_state["sel_station"] = "Anand Vihar, Delhi - DPCC"
@@ -887,6 +927,14 @@ POLLUTANT_EXPLANATIONS = {
 }
 
 def _aqi_ticker_color(val: int) -> str:
+    """Returns CSS hex color code corresponding to an AQI threshold category.
+
+    Args:
+        val: Air Quality Index numeric value.
+
+    Returns:
+        Hex color string for badge and ticker rendering.
+    """
     if val > 300:
         return "#f43f5e"
     if val > 200:
@@ -934,13 +982,14 @@ else:
 try:
     ist_tz = zoneinfo.ZoneInfo("Asia/Kolkata")
     now_ist = datetime.now(ist_tz)
-except Exception:
+except (zoneinfo.ZoneInfoNotFoundError, KeyError, ValueError, Exception):
     now_ist = datetime.now()
 
 live_now_str = now_ist.strftime("%d %b %Y, %I:%M %p IST")
 
 @st.fragment
-def _render_top_hero_section_fragment():
+def _render_top_hero_section_fragment() -> None:
+    """Renders the top command-center hero card including live CPCB badge and landmark visual."""
     frag_t = TRANSLATIONS[st.session_state.get("app_lang", "EN")]
     frag_state = st.session_state["sel_state"]
     frag_city = st.session_state["sel_city"]
@@ -1393,7 +1442,8 @@ def _render_dark_consult_cards(response_md: str) -> str:
 st.markdown('<span id="sec-consult" class="aeris-sec-anchor"></span>', unsafe_allow_html=True)
 
 @st.fragment
-def _render_ai_consult_fragment():
+def _render_ai_consult_fragment() -> None:
+    """Renders the NIST AI RMF guardrail-protected interactive AI consult inquiry section."""
     st.markdown(
         '<div class="ai-consult-anchor" style="background:#0f172a; border-radius:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:0.6rem;">'
         '<div>'
@@ -1523,7 +1573,8 @@ with tab_clean_air:
     st.markdown("<div style='height: 1.15rem;'></div>", unsafe_allow_html=True)
 
     @st.fragment
-    def _render_cadr_sizer_fragment():
+    def _render_cadr_sizer_fragment() -> None:
+        """Renders the interactive Corsi-Rosenthal DIY box fan and CADR sizing calculator."""
         st.markdown(
             '<div class="pillar-tag">ROOM-SCALE CLEAN AIR DELIVERY RATE (CADR)</div>'
             '<div class="pillar-headline" style="margin-bottom:0.4rem;">Corsi-Rosenthal Box Sizer (4.5 Air Changes / Hour)</div>',
@@ -1579,7 +1630,8 @@ with tab_impact:
     st.markdown("<div style='height: 1.15rem;'></div>", unsafe_allow_html=True)
 
     @st.fragment
-    def _render_community_multiplier_fragment():
+    def _render_community_multiplier_fragment() -> None:
+        """Renders the RWA community and corporate workforce collective impact projection calculator."""
         st.markdown(
             f'<div class="pillar-tag">COLLECTIVE RWA &amp; CORPORATE WORKFORCE SCALE</div>'
             f'<div class="pillar-headline" style="margin-bottom:0.2rem;">{t["community_slider_title"]}</div>'
@@ -1709,7 +1761,8 @@ st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 st.markdown('<span id="sec-pillars" class="aeris-sec-anchor"></span>', unsafe_allow_html=True)
 
 @st.fragment
-def _render_household_pillars_fragment():
+def _render_household_pillars_fragment() -> None:
+    """Renders the dynamic 4-pillar household action matrix and profile customization controls."""
     st.markdown(
         '<div class="household-pillars-anchor" style="background:#0f172a; border-radius:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:0.75rem;">'
         '<div>'

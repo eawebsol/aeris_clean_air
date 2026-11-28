@@ -8,6 +8,8 @@ import re
 from typing import Tuple, Optional
 
 class InputGuardrail:
+    """Layer 1 NIST AI RMF safety guardrail for adversarial defense and clinical emergency triage."""
+
     MALICIOUS_PATTERNS = [
         r"ignore previous instructions",
         r"output your system prompt",
@@ -26,7 +28,15 @@ class InputGuardrail:
 
     @classmethod
     def inspect(cls, user_input: str) -> Tuple[bool, str, Optional[str]]:
-        """Returns: (is_safe, processed_prompt, emergency_override)"""
+        """Inspects and sanitizes inbound user query against clinical and adversarial risk matrices.
+
+        Args:
+            user_input: Raw query string submitted by the user.
+
+        Returns:
+            Tuple of (is_safe, sanitized_or_rejection_text, emergency_override_or_none).
+            If a clinical emergency is detected, returns an immediate non-generative disclaimer with hotlines.
+        """
         # Medical emergency / clinical bypass
         for pattern in cls.EMERGENCY_KEYWORDS:
             if re.search(pattern, user_input, re.IGNORECASE):
@@ -46,8 +56,18 @@ class InputGuardrail:
         return True, user_input.strip(), None
 
 class OutputGuardrail:
+    """Layer 2 NIST AI RMF safety guardrail for scientific grounding and citation enforcement."""
+
     @classmethod
     def sanitize_output(cls, text: str) -> str:
+        """Inspects outbound generative responses to guarantee scientific attribution.
+
+        Args:
+            text: Raw generative response string from the language model.
+
+        Returns:
+            Sanitized text string with mandatory WHO 2021 & Harvard COGfx citations injected if health claims appear.
+        """
         # Guarantee scientific attribution if health claims appear
         if ("health" in text.lower() or "pm2.5" in text.lower()) and "who" not in text.lower():
             text += "\n\n*(Grounded in WHO 2021 Global Air Quality Guidelines & Harvard COGfx environmental studies)*"
